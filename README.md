@@ -1,6 +1,6 @@
 # Feature-Aware Space-Filling Curves
 
-[Page](https://m-schmitz-code.github.io/feature_aware_space_filling_curves/)
+[Interactive Demo](https://m-schmitz-code.github.io/feature_aware_space_filling_curves/)
 
 This repository contains the implementation of *Feature-Aware Space-Filling Curves* and *Feature-Aware Linearizations*.
 
