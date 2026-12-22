@@ -1,5 +1,7 @@
 # Feature-Aware Space-Filling Curves
 
+[Page](https://m-schmitz-code.github.io/feature_aware_space_filling_curves/)
+
 This repository contains the implementation of *Feature-Aware Space-Filling Curves* and *Feature-Aware Linearizations*.
 
 Both methods turn spatial data into a one-dimensional ordering that keeps features together: connected regions of similar values occupy contiguous segments of the ordering.
