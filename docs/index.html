@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feature-aware space-filling curves</title>
+<meta name="description" content="Project page of the paper Feature-Aware Space-Filling Curves by Marius Schmitz and Lars Linsen, with an interactive in-browser demo, the method and the code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,400;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+:root{color-scheme:light;
+  --bg:#ffffff;--ink:#17171a;--mute:#5d5d66;--line:#e3e3e8;--soft:#f4f4f6;
+  --stage:#ffffff;--stage-ink:#17171a;--stage-mute:#5d5d66;--stage-line:#dcdce2;--accent:#F28322;
+  --region:#0b8a4c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 Lato,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+
+/* ---------------------------------------------------------------- reader */
+
+.desk{overflow-x:clip;padding:clamp(28px,5vw,64px) max(4vw,16px) 0}
+.sheet{position:relative;max-width:880px;margin:0 auto;background:#fff;padding:clamp(40px,8vw,96px) clamp(22px,8vw,92px) clamp(48px,6vw,72px)}
+/* The shadow fades out towards the bottom, where the sheet merges with the page. */
+.shade{position:absolute;inset:-90px;z-index:-1;pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 45%,transparent calc(100% - 110px));mask-image:linear-gradient(#000 45%,transparent calc(100% - 110px))}
+.shade i{position:absolute;inset:90px;background:#fff;box-shadow:0 0 3px rgba(0,0,0,.22),0 10px 44px rgba(0,0,0,.2)}
+.sheet{isolation:isolate}
+.sheet h1{font:900 clamp(30px,4.6vw,46px)/1.12 Lato,sans-serif;letter-spacing:-.01em;text-align:center;margin:0 auto 22px;max-width:20ch;text-wrap:balance}
+.sheet .authors{text-align:center;font-size:clamp(18px,2.2vw,21px);margin:0 0 clamp(32px,5vw,52px)}
+.sheet .authors span{white-space:nowrap}
+.sheet h2{font:900 15px/1 Lato,sans-serif;letter-spacing:.14em;text-transform:uppercase;text-align:center;margin:0 0 16px}
+.abstract{max-width:640px;margin:0 auto;text-align:justify;hyphens:auto;-webkit-hyphens:auto;font-size:17.5px;line-height:1.7}
+.abstract p{margin:0}
+.sheet .jump{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:clamp(32px,5vw,48px)}
+.pill{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 20px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:700;font-size:15px}
+.pill.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px #cfcfd6}
+.pill svg{width:18px;height:18px}
+.pill[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+
+/* ---------------------------------------------------------------- demo */
+#demo{background:var(--stage);color:var(--stage-ink)}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:920px){.demo{grid-template-columns:minmax(0,1fr)}}
+.stagebox{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px}
+.canvaswrap{position:relative;width:100%;display:flex;justify-content:center;border-radius:10px}
+.canvaswrap.drag{outline:2px dashed var(--accent);outline-offset:6px}
+#stage{display:block;border-radius:6px;image-rendering:pixelated;touch-action:none}
+#strip{display:block;width:100%;height:38px;border-radius:4px;background:#ececf0}
+.striplabel{display:flex;justify-content:space-between;width:100%;font-size:13px;color:var(--stage-mute);margin-top:-6px}
+.overlay{position:absolute;inset:0;display:none;place-items:center;background:rgba(255,255,255,.85);border-radius:6px;text-align:center;font-weight:500;padding:16px}
+.overlay.on{display:grid}
+.spin{width:34px;height:34px;border-radius:50%;border:3px solid #dcdce2;border-top-color:var(--accent);margin:0 auto 12px;animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+
+.player{display:flex;align-items:center;gap:12px;width:100%}
+.player button{flex:none}
+#scrub{flex:1;accent-color:var(--accent);height:44px}
+.ibtn{width:44px;height:44px;border-radius:50%;border:0;background:var(--stage-ink);color:var(--stage);display:grid;place-items:center;cursor:pointer}
+.ibtn svg{width:18px;height:18px}
+.sbtn{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid var(--stage-line);background:transparent;color:var(--stage-ink);font:600 14px Lato,sans-serif;cursor:pointer}
+
+aside h2{font:600 22px/1.2 Lato,sans-serif;margin:0 0 4px}
+aside .sub{color:var(--stage-mute);font-size:14px;margin:0 0 18px}
+ol.phases{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:4px;align-content:start}
+.phases button{width:100%;text-align:left;display:grid;grid-template-columns:14px minmax(0,1fr);gap:4px 12px;padding:10px 12px;border-radius:10px;border:0;background:transparent;color:var(--stage-mute);font:inherit;cursor:pointer;position:relative;overflow:hidden}
+.phases .dot{width:10px;height:10px;border-radius:50%;margin-top:7px;background:#cdcdd5}
+.phases b{color:var(--stage-ink);font-weight:600;font-size:15px}
+.phases span.d{grid-column:2;font-size:13.5px;line-height:1.45;display:none}
+.phases li.on button{background:var(--soft)}
+.phases li.on .dot{background:var(--accent);box-shadow:0 0 0 4px rgba(242,131,34,.22)}
+.phases li.on span.d{display:block}
+.phases .bar{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);width:0}
+.phases li.done .dot{background:var(--stage-ink)}
+
+.ctrl{display:grid;gap:14px;border-top:1px solid var(--stage-line);padding-top:18px}
+.ctrl label.f{display:grid;gap:6px;font-size:14px;color:var(--stage-mute)}
+.ctrl .row{display:flex;justify-content:space-between;gap:8px}
+.ctrl .row output{color:var(--stage-ink);font-variant-numeric:tabular-nums}
+select,input[type=range]{font:16px Lato,sans-serif}
+select{min-height:44px;border-radius:10px;border:1.5px solid var(--stage-line);background:#fff;color:var(--stage-ink);padding:0 12px}
+input[type=range]{accent-color:var(--accent);width:100%;height:32px}
+.samples{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.samples button{aspect-ratio:1;border-radius:10px;border:2px solid transparent;padding:0;overflow:hidden;cursor:pointer;background:#fff;position:relative}
+.samples button.on{border-color:var(--accent)}
+.samples canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.samples span{position:absolute;left:0;right:0;bottom:0;font:600 12.5px Lato,sans-serif;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.75));padding:14px 4px 4px}
+.upload{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border-radius:10px;border:1.5px dashed #b4b4be;cursor:pointer;font-weight:600;font-size:15px}
+.upload:hover{border-color:var(--accent)}
+.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.run{min-height:48px;border:0;border-radius:10px;background:var(--accent);color:#1a0d02;font:700 16px Lato,sans-serif;cursor:pointer}
+.run:disabled{opacity:.5;cursor:progress}
+#status{font-size:13.5px;color:var(--stage-mute);min-height:1.4em;margin:0}
+#status.err{color:#b3261e}
+
+
+/* ---------------------------------------------------------------- paper text */
+.article{max-width:760px;margin:0 auto}
+h2.sec{font:900 clamp(28px,3.4vw,38px)/1.15 Lato,sans-serif;margin:0 0 22px}
+.article h3{font:900 23px/1.25 Lato,sans-serif;margin:48px 0 14px}
+.article p{margin:0 0 16px;text-align:justify;hyphens:auto;-webkit-hyphens:auto}
+.article p .para{font-weight:900;margin-right:.3em}
+.article .katex-display{margin:18px 0;overflow-x:auto;overflow-y:hidden;padding:4px 0}
+.article .katex{font-size:1.08em}
+.cite{color:var(--mute);white-space:nowrap}
+.article a.ref{color:inherit;text-decoration:underline;text-decoration-color:#b9b9c2;text-underline-offset:2px}
+.article a.ref:hover{text-decoration-color:currentColor}
+figure{margin:28px 0 30px}
+figure img{display:block;width:100%;height:auto}
+figcaption{font-size:15px;line-height:1.55;color:var(--mute);margin-top:10px}
+figcaption b{color:var(--ink)}
+@media(min-width:1100px){.article figure{margin-left:-80px;margin-right:-80px}}
+
+/* ---------------------------------------------------------------- overview */
+#overview{background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.ov-head{max-width:760px;margin:0 auto clamp(28px,4vw,44px);text-align:center}
+.ov-head h2.sec{margin:0}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.step{position:relative;background:#fff;border-radius:14px;padding:16px 16px 18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.05)}
+.step h3{display:flex;align-items:center;gap:10px;margin:0;font:900 17px/1.25 Lato,sans-serif}
+.num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#1a0d02;display:grid;place-items:center;font:900 15px/1 Lato,sans-serif}
+.step img{display:block;width:100%;height:auto;border-radius:4px}
+.step p{margin:0;font-size:14.5px;line-height:1.5;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:auto;padding-top:4px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{display:inline-block;flex:none}
+.legend .sw{width:14px;height:11px;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.legend .cmap{display:grid;gap:3px;width:100%}
+.legend .cmap i{width:100%;height:11px;border-radius:2px;box-shadow:inset 0 0 0 1px #17171a;background:linear-gradient(90deg,#000004,#56106e,#bb3754,#f98e09,#fcffa4)}
+.legend .ln{width:18px;height:0;border-top:2.5px solid}
+.result{position:relative;margin-top:24px;background:#fff;border-radius:14px;padding:16px 20px 18px;display:grid;gap:10px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.05)}
+.result h3{margin:0;font:900 17px/1.25 Lato,sans-serif}
+.result img{display:block;width:100%;height:48px;border-radius:4px}
+.result p{margin:0;font-size:14.5px;line-height:1.5;color:var(--mute)}
+@media(max-width:1000px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.steps{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------------------------------------------------------------- paper + code */
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:1000px;margin:0 auto}
+@media(max-width:760px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:clamp(22px,3vw,34px);display:flex;flex-direction:column;gap:14px}
+.card h2{font:900 26px/1.2 Lato,sans-serif;margin:0}
+.card p{margin:0;color:var(--mute)}
+.card .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:6px}
+.paperthumb{display:flex;gap:16px;align-items:center}
+.paperthumb .mini{flex:none;width:64px;aspect-ratio:1/1.414;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.18),0 6px 16px rgba(0,0,0,.1);border-radius:2px;padding:9px 8px;display:grid;align-content:start;gap:4px}
+.paperthumb .mini i{display:block;height:3px;background:#d9d9df;border-radius:2px}
+.paperthumb .mini i:first-child{height:5px;background:#9a9aa4;margin:0 6px 3px}
+pre.bib{margin:0;overflow-x:auto;background:var(--soft);border-radius:10px;padding:14px 16px;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#44444c}
+footer{color:var(--mute);font-size:14px;text-align:center;border-top:1px solid var(--line)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(max-width:600px){.abstract,.article p{text-align:left;hyphens:manual;-webkit-hyphens:manual}}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#dcdce2}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#dcdce2}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--accent)}
+/* First screen: the sheet fills the window, type and spacing follow its height.
+   If the text cannot fit (phones), the sheet simply grows. */
+.desk{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;padding-top:clamp(18px,5svh,72px)}
+.sheet{flex:1;width:100%;max-width:clamp(880px,100svh,1160px);display:flex;flex-direction:column;justify-content:center;
+  padding-top:clamp(24px,5svh,84px);padding-bottom:clamp(24px,5svh,84px)}
+.sheet h1{font-size:clamp(30px,min(4.6vw,5svh),62px);margin-bottom:clamp(8px,2svh,28px)}
+.sheet .authors{font-size:clamp(17px,2.2svh,26px);margin-bottom:clamp(16px,4.4svh,60px)}
+.sheet h2{font-size:clamp(13px,1.55svh,18px);margin-bottom:clamp(8px,1.6svh,20px)}
+.abstract{max-width:clamp(640px,74svh,860px);font-size:clamp(15px,min(1.8svh,2vw),22px);line-height:1.65}
+.sheet .jump{margin-top:clamp(16px,4svh,56px)}
+@media(max-height:800px) and (min-width:760px){.sheet h1{max-width:none}.abstract{max-width:740px;line-height:1.55}}
+@media(max-width:600px){.abstract{font-size:16.5px}}
+</style>
+</head>
+<body>
+
+<div class="desk" id="top">
+  <article class="sheet">
+    <div class="shade" aria-hidden="true"><i></i></div>
+    <h1>Feature-Aware Space&#8209;Filling Curves</h1>
+    <p class="authors"><span>Marius Schmitz</span> and <span>Lars Linsen</span></p>
+    <h2>Abstract</h2>
+    <div class="abstract"><p>The linearization of spatial data is usually driven by one of two design goals: space-filling curves (SFCs) favor spatial coherence, while seriation favors attribute coherence. We argue for a third goal, <em>feature coherence</em>: connected regions of similar attribute values should occupy contiguous segments, and only adjacent regions should follow one another. Feature-coherent linearizations allow segments to be read as structures of the domain, so that selections and comparisons along the ordering become meaningful in domain terms. This property is relevant wherever linearizations are used for visualization, e.g., for simulation ensembles and parameter sensitivities, spatio-temporal and geospatial data, or medical images. Our approach recursively bisects the data with a connectivity-constrained hierarchical clustering. It yields <em>feature-aware linearizations</em>, in which every region of the hierarchy occupies a contiguous segment by construction, and jump-free <em>feature-aware space-filling curves</em> on superblocks of regular grids. Across 2D and 3D datasets, feature-aware linearizations significantly outperform all compared existing methods when spatial and attribute coherence are of comparable importance. On synthetic multivariate fields, both keep features far more contiguous than SFCs without placing non-adjacent features side by side, unlike seriation-based orderings, and a multimodal brain scan illustrates hierarchical region selection on real data.</p></div>
+    <nav class="jump" aria-label="Jump to">
+      <a class="pill" href="#demo"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Interactive demo</a>
+      <a class="pill ghost" href="#overview">Method</a>
+      <a class="pill ghost" href="#paper">Paper</a>
+      <a class="pill ghost" href="#code">Code</a>
+    </nav>
+  </article>
+</div>
+
+<section id="demo" class="band" aria-label="Interactive demo">
+  <div class="wrap demo">
+    <div class="stagebox">
+      <div class="canvaswrap" id="drop">
+        <canvas id="stage" aria-label="Animation of the curve construction"></canvas>
+        <div class="overlay" id="overlay"><div><div class="spin"></div><span id="overlaytext">Computing the curve…</span></div></div>
+      </div>
+      <canvas id="strip" aria-label="Pixel colors in curve order"></canvas>
+      <div class="striplabel"><span>Pixels in curve order: first</span><span>last</span></div>
+      <div class="player">
+        <button class="ibtn" id="play" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor" id="playicon"><path d="M8 5v14l11-7z"/></svg></button>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Animation time">
+        <button class="sbtn" id="speed" aria-label="Playback speed">1×</button>
+      </div>
+    </div>
+
+    <aside>
+      <h2>Watch the curve being built</h2>
+      <p class="sub">The curve is computed in your browser by the project's Python code. Images never leave your device.</p>
+      <ol class="phases" id="phases"></ol>
+      <div class="ctrl">
+        <div class="samples" id="samples"></div>
+        <label class="upload" id="uploadlabel">
+          <input type="file" id="file" accept="image/*">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16"/></svg>
+          Upload or drop an image
+        </label>
+        <label class="f"><span class="row">Resolution (longest side)<output id="resout"></output></span>
+          <select id="res">
+            <option value="16">16 px</option><option value="24">24 px</option><option value="32" selected>32 px</option>
+            <option value="48">48 px</option><option value="64">64 px</option><option value="96">96 px</option><option value="128">128 px</option>
+          </select>
+        </label>
+        <label class="f"><span class="row">Spatial blend weight<output id="blendout">0.20</output></span>
+          <input type="range" id="blend" min="0" max="1" step="0.05" value="0.2">
+        </label>
+        <button class="run" id="run">Linearize</button>
+        <p id="status" role="status"></p>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="band" id="overview" aria-labelledby="ov-title">
+  <div class="wrap" id="fig-overview">
+    <div class="ov-head">
+      <h2 class="sec" id="ov-title">How it works</h2>
+    </div>
+    <ol class="steps">
+      <li class="step">
+        <h3><span class="num">1</span>Input field</h3>
+        <img src="figs/overview_a_input.png" width="720" height="960" loading="lazy" alt="A pixelated image, 24 by 32 pixels, with a blue sky at the top right, dark areas on the right and a yellow region on the left.">
+        <p>A field on a regular grid, here a 24&nbsp;×&nbsp;32 pixel image. The color of each pixel is its attribute vector, and each pixel is linked to its four neighbors.</p>
+      </li>
+      <li class="step">
+        <h3><span class="num">2</span>Chained bisection</h3>
+        <img src="figs/overview_b_bisection.png" width="720" height="960" loading="lazy" alt="The same image aggregated into 2 by 2 super-pixels. A solid line splits off the blue sky, and a dashed line further splits off the yellow region.">
+        <p>Pixels are grouped into 2&nbsp;×&nbsp;2 super-pixels. Constrained clustering repeatedly splits the largest region in two. Both parts stay connected, and consecutive regions stay adjacent.</p>
+        <div class="legend"><span><i class="ln" style="border-color:#17171a"></i>1st split</span><span><i class="ln" style="border-top-style:dashed;border-color:#17171a"></i>2nd split</span></div>
+      </li>
+      <li class="step">
+        <h3><span class="num">3</span>Super-pixel traversal</h3>
+        <img src="figs/overview_c_traversal.png" width="720" height="960" loading="lazy" alt="A tree-like path over the super-pixels, colored from black at the start in the top left through purple and orange to yellow at the end, with short side branches.">
+        <p>Once every region is a single super-pixel, the regions form a walk over neighboring super-pixels. Short branches leave and rejoin this main track at crossing points.</p>
+        <div class="legend"><div class="cmap"><i></i>traversal order, start to end</div></div>
+      </li>
+      <li class="step">
+        <h3><span class="num">4</span>Pixel-level curve</h3>
+        <img src="figs/overview_d_curve.png" width="720" height="960" loading="lazy" alt="A blue curve that threads through every pixel, drawn over the super-pixel grid. Super-pixels are shaded gray, orange or red, and a thin black line shows the super-pixel walk.">
+        <p>Lookup tables order the four pixels of each super-pixel along the walk. Branches are threaded in as closed loops, so the curve visits every pixel once, without jumps.</p>
+        <div class="legend"><span><i class="sw" style="background:#eaeaea"></i>regular</span><span><i class="sw" style="background:#f7bb85"></i>crossing</span><span><i class="sw" style="background:#ea878f"></i>branching</span><span><i class="ln" style="border-color:#17171a;border-top-width:1.5px"></i>super-pixel walk</span><span><i class="ln" style="border-color:#4a90e2"></i>curve</span></div>
+      </li>
+    </ol>
+    <div class="result">
+      <h3>Result: pixel colors in curve order</h3>
+      <img src="figs/overview_e_strip.png" width="1600" height="40" loading="lazy" alt="A strip of pixel colors in curve order, running from blue through dark green to yellow.">
+      <p>Read along the curve, the pixels form contiguous segments for the blue, the dark and the yellow regions of the image, and only neighboring regions follow one another.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="method">
+  <div class="article">
+    <h2 class="sec">Method</h2>
+    <p>Our method operates on scalar or multivariate fields given at a discrete number of samples. Its goal is a <em>feature-coherent</em> linearization: connected regions of similar attribute values should occupy contiguous segments of the ordering, and only adjacent regions should follow one another. Rather than optimizing an ordering after the fact, we constrain it during construction and build the cluster hierarchy and the ordering together through recursive, graph-constrained bisection. Every region of the hierarchy thus occupies a contiguous segment of the traversal by construction, so that coherent features formed early in the recursion stay together in the linearization.</p>
+    <p>Where a single element connects a region to both of its neighbors, the traversal passes through it at least twice. We call such repeated visits <em>branchings</em> from the main track. From the same construction, we derive two methods that differ in how they resolve branchings. The <em>feature-aware linearization</em> (FAL) applies to any neighborhood graph and keeps every region contiguous, but may jump where a branch ends. The <em>feature-aware space-filling curve</em> (FA-SFC) avoids jumps entirely by constructing the traversal on superblocks of regular 2D and 3D grids.</p>
+    <p>The method builds on one shared construction. We first introduce <em>chained bisection</em> (<a class="ref" href="#bisection">Chained Bisection</a>), the recursive construction of hierarchy and traversal shared by both methods, including its constrained partitioning, the bridging step that creates branchings, and a runtime optimization. We then describe an optional attribute-position blending that balances feature and spatial coherence (<a class="ref" href="#blend">Attribute-Position Blending</a>). Finally, we present the two methods, FAL (<a class="ref" href="#fal">Feature-Aware Linearization</a>) and FA-SFC (<a class="ref" href="#fa-sfc">Feature-Aware Space-Filling Curves</a>). The <a class="ref" href="#fig-overview">overview</a> summarizes the steps of FA-SFC on an example image.</p>
+
+    <h3 id="bisection">Chained Bisection</h3>
+    <p>Chained bisection operates on a connected, undirected neighborhood graph \(G = (V, E)\) derived from the input field, where each node \(v \in V\) carries an attribute vector \(f(v) \in \mathbb{R}^d\). This graph is the minimal model our construction requires. The construction of \(G\) determines which spatial relations the linearization respects. For grid-structured data, we connect each element to its axis-aligned neighbors, but other choices are possible. For a grid with a sampling hole, for instance, edges may either span the hole or be cut by it. For unstructured data, \(G\) can be a \(k\)-NN graph, provided \(k\) is chosen such that it is connected. FAL applies to any such graph, whereas FA-SFC relies on superblocks and precomputed local patterns, which we have derived and validated for 2D and 3D grids (<a class="ref" href="#fa-sfc">Feature-Aware Space-Filling Curves</a>). We therefore evaluate both on 2D and 3D grids and leave other neighborhood models and data types to future work. Chained bisection builds the cluster hierarchy and the traversal in a single top-down pass, as detailed next and summarized as pseudocode with inputs and outputs in the supplemental material.</p>
+    <p>We define a <em>region</em> as a non-empty subset \(R \subseteq V\) that induces a connected subgraph of \(G\). A <em>partition</em> \(P = \{R_1, \ldots, R_k\}\) is a set of regions that covers \(V\) and whose regions are pairwise disjoint,</p>
+    \[\bigcup_{i=1}^{k} R_i = V \qquad \text{and} \qquad R_i \cap R_j = \emptyset \quad \forall\, i \neq j.\]
+    <p>A <em>traversal</em> of \(P\) is an ordered sequence \(S = (i_1, \ldots, i_\ell)\) with \(i_j \in \{1, \ldots, k\}\) that visits every region at least once and satisfies the <em>adjacency constraint</em></p>
+    \[N(R_{i_j},\, R_{i_{j+1}}) \neq \emptyset \quad \forall\, j = 1, \ldots, \ell-1,\]
+    <p>where \(N(R_i, R_j) = \{\{a,b\} \in E \mid a \in R_i,\, b \in R_j\}\) denotes the set of edges between two regions. This ensures that consecutive regions in the traversal are connected in \(G\). The graph thereby acts as a hard admissibility condition on the ordering rather than as a cost term.</p>
+    <p>Our algorithm constructs such a traversal by recursively partitioning the graph, starting from \(P = \{V\}\) and repeatedly bisecting the largest region by node count until all regions are singletons. Figures&nbsp;<a class="ref" href="#fig-regular">1</a>–<a class="ref" href="#fig-bridge">3</a> illustrate its three central cases: a regular bisection, the bisection of a nested feature, and the bridging case. We prioritize the largest region so that a coarse structure is resolved early on, when regions are still large and internally well-connected. A larger region exposes more candidate splits that satisfy the adjacency constraint, giving the partitioning greater freedom to follow the feature geometry rather than being forced into topologically constrained cuts. When multiple regions share the same size, the sequence in which they are processed does not affect this reasoning, and they may be bisected in any order.</p>
+    <p>The largest region \(R_i\) is selected by node count, and its position \(i\) in the traversal \(S\) determines its predecessor and successor. This index is well-defined because the construction maintains the invariant that any region that is still splittable, meaning it contains more than one node, occurs exactly once in \(S\). The only regions that appear multiple times are bridge connectors, introduced below, which are singletons by construction and therefore never selected for splitting. Selecting the largest region thus always identifies a unique position in the traversal. Each iteration replaces that single occurrence and grows the partition by at least one region, so the recursion terminates once all \(|V|\) regions are singletons. Throughout, replacing an index \(i\) in \(S\) by a subsequence \((j_1, \ldots, j_p)\) denotes splicing the subsequence into \(S\) at the position of \(i\), leaving all other entries unchanged.</p>
+    <p>At each iteration, the largest region \(R_i \in P\) is split into two non-empty connected subregions \(R_{i'}\) and \(R_{i''}\). The traversal sequence is updated locally by replacing the index \(i\) with \((i', i'')\),</p>
+    \[\ldots, i-1,\, i,\, i+1, \ldots \;\rightarrow\; \ldots, i-1,\, i',\, i'',\, i+1, \ldots\]
+    <p>To preserve the adjacency constraint after splitting, we define entry and exit anchor sets within \(R_i\). For \(1 &lt; i &lt; k\), these are</p>
+    \[\begin{aligned} A_{\mathrm{entry}} &amp;= \{v \in R_i \mid \exists v' \in R_{i-1} : \{v', v\} \in E\}, \\ A_{\mathrm{exit}} &amp;= \{v \in R_i \mid \exists v' \in R_{i+1} : \{v, v'\} \in E\}. \end{aligned}\tag{1}\]
+    <p>For boundary regions, which lack a predecessor or successor, all nodes in \(R_i\) are valid entry or exit anchors, respectively, i.e., \(A_{\mathrm{entry}} = R_i\) or \(A_{\mathrm{exit}} = R_i\). A valid split requires that \(R_{i'}\) is connected to the predecessor \(R_{i-1}\) by containing at least one node of \(A_{\mathrm{entry}}\), while \(R_{i''}\) is connected to the successor \(R_{i+1}\) by containing at least one node of \(A_{\mathrm{exit}}\). Such a pair exists unless a single node connects \(R_i\) to both of its neighbors, a degenerate case we treat separately below.</p>
+
+    <p><span class="para">Constrained Partitioning.</span>Unless entry and exit anchors coincide in a single node, a split without a branch in the main traversal is possible, and we construct it with an agglomerative clustering restricted to the nodes within the region. Throughout, we use <em>Ward linkage</em> on Euclidean attribute distances as the merge cost \(\Delta\), and, as in connectivity-constrained clustering, only merge clusters that are adjacent in \(G\), so that both resulting clusters are connected. We modify this linkage cost to additionally ensure the chain constraint and leave it unchanged otherwise. The construction generalizes to any linkage criterion, but Ward gives compact, balanced regions that follow the feature geometry.</p>
+    <p>Starting from singleton clusters, we iteratively perform the admissible merge of lowest cost until only two clusters remain. For a valid split, one cluster must connect to the predecessor and the other to the successor. We therefore reject merges of two clusters \(A\) and \(B\) that would put all anchors \(A_{\mathrm{entry}} \cup A_{\mathrm{exit}}\) into a single cluster by using</p>
+    <div id="eq-linkage">\[\Delta_m(A,B) = \begin{cases} \infty &amp; \text{if } A_{\mathrm{entry}} \cup A_{\mathrm{exit}} \subseteq A \cup B, \\ \Delta(A,B) &amp; \text{otherwise.} \end{cases}\tag{2}\]</div>
+    <p>This changes the clustering only where the chain constraint would otherwise be broken. Both final clusters then contain anchors and can be ordered such that the first contains an entry and the second an exit anchor. If both orders are valid, we choose the one whose subregions are closer in mean attribute vector to the adjacent predecessor and successor. <a class="ref" href="#fig-regular">Figure&nbsp;1</a> shows the regular case: every border node of \(R_i\) is an anchor, and the split keeps anchors on either side.</p>
+    <figure id="fig-regular">
+      <img src="figs/illustration_regular_split.png" width="1214" height="309" alt="A grid with a red predecessor region on the left, a blue successor region on the right and a green current region between them. In (a), white dots mark anchor cells along the green region's border and a black line marks the unconstrained cut. In (b), the green region is split into dark and light green parts, with arrows showing the traversal from red through dark green and light green to blue.">
+      <figcaption><b>Figure 1.</b> Regular split of a region (green). (a) \(A_\mathrm{entry}\) and \(A_\mathrm{exit}\) in white, the black line marking the unconstrained cut. (b) The resulting subregions (light and dark green), arrows showing the traversal.</figcaption>
+    </figure>
+    <p>The modified cost \(\Delta_m\) assigns infinite cost to a merge that would unite all anchors. It changes the outcome relative to unconstrained clustering only when the unconstrained split is itself invalid, which is the case it is designed to handle: a feature enclosed by another within the current region, whether globally surrounded or cut off from the neighbors of \(R_i\) by earlier bisections, is reachable from the anchors only through the enclosing feature. <a class="ref" href="#fig-enclosed">Figure&nbsp;2</a> shows this case: containing no anchor candidate itself, the enclosed feature would be cut off from the chain by the cut that unconstrained clustering produces. The constrained agglomeration therefore cannot form that cluster and instead splits the enclosing feature into two parts that bracket the enclosed one. Being coherent, the enclosed feature is typically merged early and thus stays intact within one part. The next bisection then operates on the subregion containing the enclosed feature, which now holds an anchor and can be split without violating the adjacency constraint.</p>
+    <figure id="fig-enclosed">
+      <img src="figs/illustration_enclosed.png" width="1214" height="315" alt="Three grids. In (a), anchors lie on the outer border of the green region and a black line encloses an inner block of cells. In (b), the green region is split into dark and light green parts that bracket the inner block. In (c), a further split separates the inner block, with arrows showing the traversal passing through it.">
+      <figcaption><b>Figure 2.</b> Split with an enclosed feature. (a) The anchor sets (white) lie on the outer boundary, the black line marks the unconstrained cut, which follows the enclosed feature's boundary. (b) The constrained agglomeration instead splits the enclosing feature into two parts (light and dark green). (c) The next split recovers the enclosed feature.</figcaption>
+    </figure>
+    <p>The constrained agglomeration yields a valid split unless entry and exit anchors coincide in a single node. Since no cluster may contain all anchors, they remain distributed over at least two clusters, and since the induced subgraph on \(R_i\) is connected, an admissible merge of two adjacent clusters remains available until only two clusters are left. Neither of these contains all anchors, so they can be ordered as required above. The test only needs the number of anchors per cluster and adds constant cost per merge. If only one anchor constraint is active, because \(R_i\) is the first or last region in the traversal, the modified cost reduces to standard Ward linkage, \(\Delta_m = \Delta\), and any bisection is valid.</p>
+
+    <p><span class="para">Bridging.</span>No valid split exists if \(|A_{\mathrm{entry}}| = |A_{\mathrm{exit}}| = 1\) and the same single node in \(R_i\) connects to both \(R_{i-1}\) and \(R_{i+1}\), so that no anchor pair separates entry from exit. <a class="ref" href="#fig-bridge">Figure&nbsp;3</a> illustrates the case and its resolution. In this case, we introduce a local bridging step: with \(v_b\) being the shared connector node, we set \(R_{i'} = \{v_b\}\) and \(R_{i''} = R_i \setminus R_{i'}\), yielding the extended traversal</p>
+    \[\ldots,\; i{-}1,\; i',\; i'',\; i',\; i{+}1,\; \ldots\]
+    <p>and thus a branch from the main track.</p>
+    <p>If removing \(v_b\) disconnects \(R_{i''}\), each of its connected components forms a branch of its own, and the traversal returns to \(v_b\) after each of them, i.e., \(i', C_1, i', C_2, i'\) for two components. Each component is connected and adjacent to \(v_b\), so all regions remain connected and the chain constraint holds. Since \(R_{i''}\) (or each of its components) now has \(R_{i'}\) as both predecessor and successor, the same anchoring condition applies recursively: if \(R_{i''}\) connects to \(R_{i'}\) through only a single node, another bridge is introduced, producing a structure of the form \(i', i'', i''', i'', i'\). If instead \(R_{i''}\) is a wide region rather than a thin strip, it shares multiple edges with \(R_{i'}\), and a regular constrained bisection becomes possible again. Bridges thus arise only where a region connects to both of its neighbors through the same single node, whereas all other regions follow the regular feature-driven split.</p>
+    <figure id="fig-bridge">
+      <img src="figs/illustration_bridge.png" width="1214" height="315" alt="Three grids with gray background cells. In (a), a green region touches the red predecessor and the blue successor through a single anchor cell. In (b), that cell becomes a bright green bridge and arrows pass through it twice, into the region and back out. In (c), a bridge cell splits the region into two disconnected branches, with arrows leaving and returning in several directions.">
+      <figcaption><b>Figure 3.</b> Bridging. (a) A region (green) is joined to predecessor and successor through a single node. (b) It is split off as a singleton bridge. Arrows show the traversal passing through it twice. (c) A separate scenario where the bridge splits the region into two disconnected branches.</figcaption>
+    </figure>
+
+    <p><span class="para">Runtime Optimization.</span>The computational bottleneck of chained bisection is the agglomerative clustering step: every bisection performs a constrained agglomeration over all nodes of the current region, and since the recursion covers the full partition hierarchy, this cost accumulates for large graphs. The algorithm effectively computes a hierarchical clustering top-down while, for every step, performing a separate bottom-up clustering with updated anchor sets. However, the next split in the otherwise discarded hierarchy may still be valid for the updated subregion and its constraints, which we exploit by caching the hierarchy rather than discarding it. Before recomputing, we check whether that split satisfies the chain constraint for the current anchor sets, which requires only a linear scan of each node's neighborhood until a border node is found and is therefore substantially cheaper than a full recomputation. If it does, the cached split is applied. Otherwise, the hierarchy is recomputed from scratch with the updated anchors.</p>
+
+    <h3 id="blend">Balancing Coherence via Attribute-Position Blending</h3>
+    <p>The chained bisection above already produces usable orderings from the attribute vectors and the graph alone, with feature coherence driven by the clustering cost and spatial coherence by the graph constraint. We add an <em>optional</em> extension that does not change the construction but gives explicit control over the balance between the two objectives, and that we found to improve results in practice.</p>
+    <p>The trade-off it addresses is intrinsic to the data: feature coherence favors orderings that follow one feature continuously before transitioning to the next, while spatial coherence favors orderings that cover a contiguous spatial area before moving on, as classical space-filling curves do. Both can be satisfied simultaneously when the data is spatially organized, but when features extend across large or disconnected regions, improving one necessarily compromises the other. A further complication arises in homogeneous regions, where attribute differences between neighboring nodes vanish and a purely attribute-driven ordering becomes arbitrary, often resulting in low spatial coherence and visible artifacts&nbsp;<span class="cite">[Zhou et al. 2021]</span>.</p>
+    <p>To make this balance controllable, we augment the attribute vector with a spatial position term, weighted by a parameter \(\alpha \in [0,1]\). The blending affects only the clustering cost, leaving the graph constraint and therefore the set of admissible orderings unchanged. Given per-node attributes \(f(v) \in \mathbb{R}^d\) and spatial coordinates \(p(v) \in \mathbb{R}^q\), we apply min-max normalization to both parts, yielding \(f_{mm}(v)\) and \(p_{mm}(v)\), and construct the combined attribute vector as</p>
+    \[\tilde{f}(v) = \left[ \sqrt{\frac{1-\alpha}{d}} \cdot f_{mm}(v) \;\Big|\; \sqrt{\frac{\alpha}{q}} \cdot p_{mm}(v) \right],\tag{3}\]
+    <p>where \([\,\cdot \mid \cdot\,]\) denotes concatenation. The factors \(1/d\) and \(1/q\) normalize each part by its dimensionality, so that both blocks contribute to the squared distance on a comparable scale, independent of how many dimensions each occupies, and the square roots ensure that \(\alpha\) acts linearly at the level of squared Euclidean distances, on which Ward linkage and the orientation step operate. For data structured on a regular grid, \(p(v)\) is simply the pixel or voxel coordinate. For unstructured data, an appropriate coordinate system must be chosen.</p>
+    <p>Setting \(\alpha = 0\) recovers the bare attribute-driven linearization, \(\alpha = 1\) produces a spatially coherent ordering independent of attribute content, and intermediate values balance the two. Lower values suffice for data with compact, spatially localized features, while higher values restore spatial coherence where features spread across large or disconnected regions. We set \(\alpha = 0.2\) by default and discuss the effects of different values in the supplemental material. In the <a class="ref" href="#demo">demo</a>, \(\alpha\) is the spatial blend weight.</p>
+
+    <h3 id="fal">Feature-Aware Linearization</h3>
+    <p>Performing the bisection until all regions are singletons yields a complete traversal. It consists of a main track, in which every node is visited once, and branches introduced by bridging steps. Since a branch can itself narrow to a single node, bridges may be nested, and every bridge node is visited more than once. By construction, consecutive regions are graph-adjacent on every level of the hierarchy, so the traversal moves only along edges of \(G\).</p>
+    <p>A linearization, however, must visit every node exactly once, so the branches have to be resolved. Our <em>feature-aware linearization</em> (FAL) does so by retaining only the first occurrence of each node. This makes both cases of the construction uniform: a regular split replaces one entry of the ordering by two consecutive entries, and a bridging step, whose repeats are dropped, likewise replaces it by consecutive entries. Every region of the hierarchy, at every level of the recursion, therefore occupies a contiguous segment of the final ordering. Adjacency, in contrast, is broken where a branch ends: the traversal returns there to the bridge node, and dropping this repeated visit leaves a gap. The element following the gap is a neighbor of the bridge node, whereas the element preceding it ends the branch and neighbors the innermost bridge within it, which coincides with the bridge node only if the branch contains no nested bridges. A jump thus leads back to the neighborhood of the bridge at which its branch departed rather than to an arbitrary position, but its length is not bounded, as it spans all nested branches. All regions above the level where the bridge was introduced remain adjacent to their neighbors, and only the subregions on either side of the jump become consecutive without being adjacent.</p>
+    <p>Both properties concern the constructed regions. Whether a jump falls within or between features of the data depends on their geometry: bridges arise only where a region connects to its neighbors through a single node, so jumps occur only at such connections. In our synthetic evaluation (see the paper), we observed that the designed features are resolved without placing non-adjacent features next to each other.</p>
+
+    <h3 id="fa-sfc">Feature-Aware Space-Filling Curves</h3>
+    <p><em>Feature-aware SFCs</em> (FA-SFC) remove these jumps entirely, at the cost of resolving the hierarchy on superblocks rather than on individual elements. Consecutive elements are always 8-neighbors (26-neighbors in 3D), and diagonal steps occur only within a superblock, so consecutive superblocks always share a face.</p>
+    <p>We first aggregate the input field into \(2{\times}2\) (2D) or \(2{\times}2{\times}2\) (3D) superblocks, each assigned the mean attribute vector of its constituent nodes and inheriting the adjacency structure of the original grid. Fields with odd length in any dimension are cropped or interpolated to the nearest even size.</p>
+    <p>Chained bisection on the superblock graph yields a main track, in which each superblock is visited exactly once, and a set of branches. Each branch departs from and returns to a <em>crossing point</em>, i.e., a superblock that acts as a bridge node (<a class="ref" href="#bisection">Chained Bisection</a>). If removing it disconnects the region it bridges, every disconnected part forms a branch of its own (<a class="ref" href="#fig-bridge">Figure&nbsp;3&nbsp;(c)</a>). A branch thus starts and ends at the same crossing point, so a jump-free traversal of it must form a loop. At full resolution, this loop must leave from and return to a single node, so FAL keeps contiguity and gives up adjacency, whereas FA-SFC keeps adjacency by returning through another element of the crossing superblock.</p>
+    <p>Each <em>main-track</em> superblock is linearized by ordering its constituent nodes according to the ingoing and outgoing directions of the traversal at that superblock. In 2D, the traversal enters on one of four faces and exits on one of the three remaining faces, giving \(4 \times 3 = 12\) combinations, and for each of them a lookup table specifies a local ordering of the four nodes that begins on the ingoing face, ends on the outgoing face, and visits all four exactly once. Matching entry and exit faces while covering every node is not always possible with axis-aligned moves alone, so the local orderings may connect diagonally neighboring nodes, whereas the bisection itself operates on the axis-aligned graph \(G\) of <a class="ref" href="#bisection">Chained Bisection</a>. Diagonal steps arise in the same way in other discrete space-filling curve constructions, such as the Z-order curve, and we do not count them as discontinuities. Crossing points extend this by attaching branches to any non-empty subset of the two faces left unused by the main-track pair, giving \(2^2 - 1 = 3\) configurations and hence \(4 \times 3 \times 3 = 36\) crossing-point configurations in 2D. In 3D, the same scheme yields 450 configurations, still small enough to enumerate. Since each entry can be verified independently of its neighbors, we construct the tables by brute force and provide them with the code in the supplemental material.</p>
+    <p>Branches are resolved with the Hamiltonian cycle construction of Zhou et al.&nbsp;<span class="cite">[Zhou et al. 2021]</span>, which covers each branch superblock with a cycle and merges adjacent cycles along a spanning tree. Since the construction admits any spanning tree, adding the crossing point as a leaf shows that the cycle always keeps an edge on the face toward it. Cutting the cycle at this edge yields an open ordering that starts and ends next to the crossing point and integrates seamlessly into its local ordering. As the cycle covers the branch as a whole, nested branches require no separate treatment, but the ordering within a branch follows this construction rather than the hierarchy. Step&nbsp;4 of the <a class="ref" href="#fig-overview">overview</a> shows examples of main-track and crossing-point orderings as well as the resulting integration of branches.</p>
+    <p>The Hamiltonian cycle construction we build on is implemented only for 2D and 3D grids, the standard cases for spatial scalar and volumetric data, and we restrict our FA-SFC accordingly. The same scheme generalizes to higher dimensions, but the number of traversal configurations grows combinatorially, so the local orderings would have to be derived from a closed scheme rather than enumerated. We leave this to future work.</p>
+  </div>
+</section>
+
+<section class="band" id="paper" aria-label="Paper and code">
+  <div class="cards">
+    <div class="card">
+      <div class="paperthumb">
+        <div class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div><h2>Check out the paper</h2></div>
+      </div>
+<pre class="bib">@article{schmitz_feature_aware_sfc,
+  title   = {Feature-Aware Space-Filling Curves},
+  author  = {Schmitz, Marius and Linsen, Lars},
+  journal = {IEEE Transactions on Visualization and Computer Graphics},
+  note    = {to appear}
+}</pre>
+      <div class="actions">
+        <a class="pill" aria-disabled="true" role="link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/></svg>Paper (PDF)</a>
+        <a class="pill ghost" aria-disabled="true" role="link">Supplemental</a>
+      </div>
+    </div>
+    <div class="card" id="code">
+      <h2>Get the code</h2>
+      <p>The Python package with optional C++ speedups and tests are available on GitHub. This demo runs the same package in your browser.</p>
+      <div class="actions">
+        <a class="pill" id="codelink" href="https://github.com/Marius1308/feature_aware_space_filling_curves"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>View on GitHub</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="band">Feature-Aware Space-Filling Curves · Marius Schmitz and Lars Linsen</footer>
+
+<script src="sample.js"></script>
+<script src="py_sources.js"></script>
+<script src="app.js"></script>
+<script>
+// Typeset the method section once KaTeX has loaded.
+addEventListener("DOMContentLoaded", () => {
+  const typeset = () => window.renderMathInElement
+    ? renderMathInElement(document.getElementById("method"), {
+        delimiters: [{ left: "\\[", right: "\\]", display: true }, { left: "\\(", right: "\\)", display: false }],
+        throwOnError: false })
+    : setTimeout(typeset, 50);
+  typeset();
+});
+</script>
+</body>
+</html>

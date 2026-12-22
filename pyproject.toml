@@ -1,0 +1,33 @@
+[project]
+name = "feature-aware-space-filling-curves"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "Marius Schmitz"}
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pybind11 (>=3.1.0,<4.0.0)",
+    "numpy (>=2.5.5,<3.0.0)"
+]
+
+[tool.poetry]
+packages = [{ include = "feature_aware_space_filling_curves", from = "src" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "pytest (>=9.2.0,<10.0.0)"
+]
+replicability = [
+    "matplotlib (>=3.11.2,<4.0.0)",
+    "pillow (>=13.0.0,<14.0.0)",
+    "scipy (>=1.18.1,<2.0.0)",
+    "scikit-learn (>=1.10.0,<2.0.0)"
+]
