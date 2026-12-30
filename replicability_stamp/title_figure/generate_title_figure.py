@@ -6,7 +6,7 @@ dark blue background. The discs are scaled such that they fit into the circle
 inscribed in the square, with a margin of background pixels, so they stay
 visible when the figure is shown with rounded corners or cropped to a circle.
 
-With the default parameters this writes title_figure.png (512 x 512) next to
+With the default parameters this writes title_figure.png (250 x 250) next to
 this script. It runs in pure Python. After cloning, from the repository root:
 
     poetry install
@@ -96,7 +96,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--grid", type=int, default=32,
                         help="pixels per side of the linearized image (even, default 32)")
-    parser.add_argument("--size", type=int, default=512, help="output size in pixels (default 512)")
+    parser.add_argument("--size", type=int, default=250, help="output size in pixels (default 250)")
     parser.add_argument("--margin", type=float, default=1.0,
                         help="background pixels between the discs and the inscribed circle (default 1)")
     parser.add_argument("--line-width", type=float, default=None,
